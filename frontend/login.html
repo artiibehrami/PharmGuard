@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hyrje — PharmGuard</title>
+  <link rel="icon" type="image/jpeg" href="assets/PharmGuardLogo.jpeg">
+  <link rel="shortcut icon" type="image/jpeg" href="assets/PharmGuardLogo.jpeg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav>
+    <a href="index.html" class="logo"><img class="logo-mark" src="assets/PharmGuardLogo.jpeg" alt="PharmGuard"><span>PharmGuard</span></a>
+    <div class="nav-links">
+      <a href="index.html">Ballina</a>
+      <a href="verify.html">Verifiko Ilaçin</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="analytics.html">Analitika</a>
+      <a href="login.html" class="btn btn-primary btn-sm" aria-current="page">Hyr në Sistem</a>
+    </div>
+  </nav>
+  <div class="container">
+    <div class="card login-layout">
+      <aside class="login-aside">
+        <span class="eyebrow" style="color:rgba(255,255,255,.72)">Evidencë e sigurt</span>
+        <h1>Kontrolli i çdo seri farmaceutike.</h1>
+        <p>Hyni në hapësirën operacionale për regjistrim, shpërndarje dhe verifikim.</p>
+      </aside>
+      <section class="login-panel">
+      <h2>Hyr në Sistem</h2>
+      <div class="role-grid">
+        <button type="button" class="btn btn-sm" onclick="fillDemo('prodhuesi@pharmguard.test')">Prodhuesi</button>
+        <button type="button" class="btn btn-sm" onclick="fillDemo('distributori@pharmguard.test')">Distributori</button>
+        <button type="button" class="btn btn-sm" onclick="fillDemo('farmacia@pharmguard.test')">Farmacia</button>
+        <button type="button" class="btn btn-sm" onclick="fillDemo('inspektori@pharmguard.test')">Inspektori</button>
+      </div>
+      <form id="loginForm">
+        <div class="form-group">
+          <label>Email</label>
+          <input type="email" id="email" required value="prodhuesi@pharmguard.test">
+        </div>
+        <div class="form-group">
+          <label>Fjalëkalimi</label>
+          <input type="password" id="password" required value="123456">
+        </div>
+        <div id="loginError" style="color:var(--danger);margin-bottom:0.75rem;"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Hyr</button>
+      </form>
+      </section>
+    </div>
+  </div>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a href="index.html" class="footer-brand"><img src="assets/PharmGuardLogo.jpeg" alt=""><span>PharmGuard</span></a>
+      <p>Verifikim i sigurt i zinxhirit farmaceutik.</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="verify.html">Verifikimi</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="analytics.html">Analitika</a>
+      </nav>
+    </div>
+  </footer>
+  <script>
+    function fillDemo(email) {
+      document.getElementById('email').value = email;
+      document.getElementById('password').value = '123456';
+    }
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('loginError').textContent = data.error || 'Gabim në hyrje';
+        return;
+      }
+      localStorage.setItem('pg_user', JSON.stringify(data));
+      window.location.href = 'dashboard.html';
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — PharmGuard</title>
+  <link rel="icon" type="image/jpeg" href="assets/PharmGuardLogo.jpeg">
+  <link rel="shortcut icon" type="image/jpeg" href="assets/PharmGuardLogo.jpeg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav>
+    <a href="index.html" class="logo"><img class="logo-mark" src="assets/PharmGuardLogo.jpeg" alt="PharmGuard"><span>PharmGuard</span></a>
+    <div class="nav-links">
+      <span id="userBadge" class="muted" style="font-size:.9rem;"></span>
+      <a href="index.html">Ballina</a>
+      <a href="verify.html">Verifiko Ilaçin</a>
+      <a href="dashboard.html" aria-current="page">Dashboard</a>
+      <a href="analytics.html">Analitika</a>
+      <button onclick="logout()" style="color:var(--danger);">Dil</button>
+    </div>
+  </nav>
+  <div class="container">
+    <div id="manufacturerPanel" class="card" style="display:none;">
+      <h2>Regjistro Seri të Re</h2>
+      <form id="createBatchForm" class="grid-2">
+        <div class="form-group">
+          <label>Kodi i Serisë</label>
+          <input type="text" id="batch_code" placeholder="BATCH-2026-001" required>
+        </div>
+        <div class="form-group">
+          <label>Emri i Ilaçit</label>
+          <input type="text" id="drug_name" placeholder="Amoxicillin 500mg" required>
+        </div>
+        <div class="form-group">
+          <label>Prodhuesi</label>
+          <input type="text" id="manufacturer_name" required>
+        </div>
+        <div class="form-group">
+          <label>Data e Skadencës</label>
+          <input type="date" id="expiry_date" required>
+        </div>
+        <div style="grid-column:1 / -1;">
+          <button type="submit" class="btn btn-primary" id="createBtn">Regjistro në Blockchain & QR</button>
+          <span id="createMsg" style="margin-left:1rem;"></span>
+        </div>
+      </form>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Seritë e Regjistruara</h2>
+        <button class="btn btn-sm btn-primary" onclick="loadBatches()">Rifresko</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Kodi</th><th>Ilaçi</th><th>Skadenca</th><th>Statusi</th><th>Ver.</th><th>TAR ID</th><th>QR</th><th>Veprime</th>
+            </tr>
+          </thead>
+          <tbody id="batchesBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div id="qrModal" class="qr-modal">
+    <div class="card qr-modal-card">
+      <h3 id="qrTitle"></h3>
+      <img id="qrImg" src="" alt="QR" style="width:220px;height:220px;background:#fff;padding:10px;border-radius:8px;margin:1rem 0;">
+      <div>
+        <a id="qrLink" href="#" target="_blank" class="btn btn-primary btn-sm">Hap Verifikimin</a>
+        <button onclick="document.getElementById('qrModal').style.display='none'" class="btn btn-sm" style="background:#334155;color:#fff;">Mbyll</button>
+      </div>
+    </div>
+  </div>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a href="index.html" class="footer-brand"><img src="assets/PharmGuardLogo.jpeg" alt=""><span>PharmGuard</span></a>
+      <p>Verifikim i sigurt i zinxhirit farmaceutik.</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="verify.html">Verifikimi</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="analytics.html">Analitika</a>
+      </nav>
+    </div>
+  </footer>
+  <script>
+    const user = JSON.parse(localStorage.getItem('pg_user'));
+    if (!user) window.location.href = 'login.html';
+    document.getElementById('userBadge').textContent = `${user.name} (${user.role.toUpperCase()})`;
+    if (user.role === 'manufacturer') {
+      document.getElementById('manufacturerPanel').style.display = 'block';
+      document.getElementById('manufacturer_name').value = user.name;
+    }
+    function logout() {
+      localStorage.removeItem('pg_user');
+      window.location.href = 'login.html';
+    }
+    document.getElementById('createBatchForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('createBtn');
+      const msg = document.getElementById('createMsg');
+      btn.disabled = true;
+      msg.textContent = 'Duke regjistruar...';
+      const res = await fetch('/api/batches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          batch_code: document.getElementById('batch_code').value.trim(),
+          drug_name: document.getElementById('drug_name').value.trim(),
+          manufacturer_name: document.getElementById('manufacturer_name').value.trim(),
+          expiry_date: document.getElementById('expiry_date').value,
+          actor_name: user.name
+        })
+      });
+      const data = await res.json();
+      btn.disabled = false;
+      if (!res.ok) {
+        msg.style.color = 'var(--danger)';
+        msg.textContent = data.error;
+        return;
+      }
+      msg.style.color = 'var(--success)';
+      msg.textContent = `U regjistrua (v${data.version})`;
+      document.getElementById('createBatchForm').reset();
+      document.getElementById('manufacturer_name').value = user.name;
+      loadBatches();
+    });
+    async function transitionBatch(code, new_status, action_type) {
+      if (!confirm(`Ndrysho statusin e ${code} në ${new_status}?`)) return;
+      const res = await fetch(`/api/batches/${encodeURIComponent(code)}/transition`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ new_status, actor_role: user.role, actor_name: user.name, action_type })
+      });
+      const data = await res.json();
+      if (!res.ok) alert(data.error);
+      else loadBatches();
+    }
+    function showQr(code, qrData) {
+      document.getElementById('qrTitle').textContent = code;
+      document.getElementById('qrImg').src = qrData;
+      document.getElementById('qrLink').href = `verify.html?code=${encodeURIComponent(code)}`;
+      document.getElementById('qrModal').style.display = 'flex';
+    }
+    async function loadBatches() {
+      const res = await fetch('/api/batches');
+      const batches = await res.json();
+      const tbody = document.getElementById('batchesBody');
+      tbody.innerHTML = '';
+      batches.forEach(b => {
+        const exp = new Date(b.expiry_date).toISOString().split('T')[0];
+        let actions = '';
+        if (b.current_status !== 'RECALLED') {
+          if (user.role === 'distributor' && b.current_status === 'PRODUCED') {
+            actions += `<button class="btn btn-warning btn-sm" onclick="transitionBatch('${b.batch_code}', 'IN_TRANSIT', 'SHIP_TO_DISTRIBUTOR')">Prano & Dërgo</button> `;
+          }
+          if (user.role === 'pharmacy' && b.current_status === 'IN_TRANSIT') {
+            actions += `<button class="btn btn-success btn-sm" onclick="transitionBatch('${b.batch_code}', 'IN_PHARMACY', 'RECEIVE_AT_PHARMACY')">Prano</button> `;
+          }
+          if (user.role === 'pharmacy' && b.current_status === 'IN_PHARMACY') {
+            actions += `<button class="btn btn-primary btn-sm" onclick="transitionBatch('${b.batch_code}', 'DISPENSED', 'DISPENSE_TO_PATIENT')">Shpërndaj</button> `;
+          }
+          if (user.role === 'regulator' || user.role === 'manufacturer') {
+            actions += `<button class="btn btn-danger btn-sm" onclick="transitionBatch('${b.batch_code}', 'RECALLED', 'EMERGENCY_RECALL')">Recall</button>`;
+          }
+        }
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${b.batch_code}</strong></td>
+          <td>${b.drug_name}</td>
+          <td>${exp}</td>
+          <td><span class="badge badge-${b.current_status}">${b.current_status}</span></td>
+          <td>v${b.current_version}</td>
+          <td title="${b.tar_id}" style="font-size:0.8rem;color:var(--muted);">${b.tar_id.slice(0, 26)}...</td>
+          <td><button class="btn btn-sm" style="background:#334155;color:#fff;" onclick="showQr('${b.batch_code}', '${b.qr_data}')">QR</button></td>
+          <td>${actions || '—'}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+    loadBatches();
+  </script>
+</body>
+</html>

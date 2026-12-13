@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verifikimi — PharmGuard</title>
+  <link rel="icon" type="image/jpeg" href="assets/PharmGuardLogo.jpeg">
+  <link rel="shortcut icon" type="image/jpeg" href="assets/PharmGuardLogo.jpeg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav>
+    <a href="index.html" class="logo"><img class="logo-mark" src="assets/PharmGuardLogo.jpeg" alt="PharmGuard"><span>PharmGuard</span></a>
+    <div class="nav-links">
+      <a href="index.html">Ballina</a>
+      <a href="verify.html" aria-current="page">Verifiko Ilaçin</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="analytics.html">Analitika</a>
+      <a href="login.html" class="btn btn-primary btn-sm">Hyr në Sistem</a>
+    </div>
+  </nav>
+  <div class="container" style="max-width:850px;">
+    <div class="card">
+      <span class="eyebrow">Kontroll autentik</span>
+      <h2>Verifiko Autenticitetin e Ilaçit</h2>
+      <form id="verifyForm" class="verify-search">
+        <input type="text" id="codeInput" placeholder="BATCH-2026-001" required>
+        <button type="submit" class="btn btn-primary">Kontrollo</button>
+      </form>
+    </div>
+    <div id="resultArea" style="display:none;"></div>
+  </div>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a href="index.html" class="footer-brand"><img src="assets/PharmGuardLogo.jpeg" alt=""><span>PharmGuard</span></a>
+      <p>Verifikim i sigurt i zinxhirit farmaceutik.</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="verify.html">Verifikimi</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="analytics.html">Analitika</a>
+      </nav>
+    </div>
+  </footer>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const initialCode = params.get('code');
+    if (initialCode) {
+      document.getElementById('codeInput').value = initialCode;
+      verifyCode(initialCode);
+    }
+
+    document.getElementById('verifyForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = document.getElementById('codeInput').value.trim();
+      if (code) verifyCode(code);
+    });
+
+    async function verifyCode(code) {
+      const area = document.getElementById('resultArea');
+      area.style.display = 'block';
+      area.innerHTML = '<div class="card">Duke verifikuar...</div>';
+
+      try {
+        const res = await fetch(`/api/verify/${encodeURIComponent(code)}`);
+        const data = await res.json();
+
+        if (res.status === 404) {
+          area.innerHTML = `
+            <div class="status-banner status-NOT_FOUND">
+              <h3>⛔ I PANJOHUR / FALSIFIKATË</h3>
+              <p>${data.message || 'Ky kod serie nuk ekziston në sistem!'}</p>
+            </div>
+          `;
+          return;
+        }
+
+        if (!res.ok || !data.batch) {
+          area.innerHTML = `
+            <div class="status-banner status-TAMPERED">
+              <h3>⚠️ GABIM GJATË VERIFIKIMIT (${res.status})</h3>
+              <p>${data.error || data.message || 'Ndodhi një gabim në server gjatë verifikimit.'}</p>
+            </div>
+          `;
+          return;
+        }
+
+        const b = data.batch;
+        const historyItems = Array.isArray(data.history) ? data.history : [];
+        const icons = {
+          VERIFIED: '✅ PRODUKT AUTENTIK DHE I VERIFIKUAR',
+          RECALLED: '⚠️ KUJDES: I TËRHEQUR NGA TREGU / I SKADUAR',
+          TAMPERED: '🚨 ALARM: TË DHËNAT JANË MANIPULUAR'
+        };
+
+        const historyHtml = historyItems.length > 0
+          ? historyItems.map(ev => `
+              <div class="timeline-item">
+                <div style="display:flex;justify-content:space-between;">
+                  <strong>Versioni ${ev.version_number} — ${ev.action_type}</strong>
+                  <span class="muted" style="font-size:0.85rem;">${ev.created_at ? new Date(ev.created_at).toLocaleString() : ''}</span>
+                </div>
+                <div style="margin-top:0.25rem;">Aktori: <strong>${ev.actor_name}</strong> (${ev.actor_role})</div>
+                <code class="hash">SHA-256: ${ev.sha256_hash}</code>
+              </div>
+            `).join('')
+          : '<p class="muted">Nuk ka ngjarje të regjistruara në historik.</p>';
+
+        area.innerHTML = `
+          <div class="status-banner status-${data.verificationStatus}">
+            <h3>${icons[data.verificationStatus] || data.verificationStatus}</h3>
+            <p>${data.message || ''}</p>
+          </div>
+          <div class="card">
+            <h3>Detajet & Dëshmia On-Chain</h3>
+            <table class="detail-grid">
+              <tr><th>Kodi</th><td>${b.batch_code}</td></tr>
+              <tr><th>Ilaçi</th><td>${b.drug_name}</td></tr>
+              <tr><th>Prodhuesi</th><td>${b.manufacturer_name}</td></tr>
+              <tr><th>Skadenca</th><td>${b.expiry_date}</td></tr>
+              <tr><th>Statusi</th><td><span class="badge badge-${b.current_status}">${b.current_status}</span> (v${b.current_version})</td></tr>
+              <tr><th>TAR ID</th><td><code class="hash">${b.tar_id || '-'}</code></td></tr>
+              <tr><th>On-Chain SHA-256</th><td><code class="hash">${data.onChainChecksum || '-'}</code></td></tr>
+            </table>
+          </div>
+          <div class="card">
+            <h3>📜 Audit Trail</h3>
+            <div class="timeline">${historyHtml}</div>
+          </div>
+        `;
+      } catch (err) {
+        area.innerHTML = `
+          <div class="status-banner status-TAMPERED">
+            <h3>⚠️ GABIM LIDHJEJE</h3>
+            <p>Nuk u arrit të lexohej përgjigjja nga serveri: ${err.message}</p>
+          </div>
+        `;
+      }
+    }
+  </script>
+</body>
+</html>

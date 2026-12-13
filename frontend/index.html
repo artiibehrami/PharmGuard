@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PharmGuard</title>
+  <link rel="icon" type="image/jpeg" href="assets/PharmGuardLogo.jpeg">
+  <link rel="shortcut icon" type="image/jpeg" href="assets/PharmGuardLogo.jpeg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav>
+    <a href="index.html" class="logo"><img class="logo-mark" src="assets/PharmGuardLogo.jpeg" alt="PharmGuard"><span>PharmGuard</span></a>
+    <div class="nav-links">
+      <a href="index.html" aria-current="page">Ballina</a>
+      <a href="verify.html">Verifiko Ilaçin</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="analytics.html">Analitika</a>
+      <a href="login.html" class="btn btn-primary btn-sm">Hyr në Sistem</a>
+    </div>
+  </nav>
+  <div class="container">
+    <section class="card hero">
+      <div class="hero-content">
+        <span class="eyebrow">Zinxhir i besueshëm</span>
+        <h1>Mbrojtja e çdo seri farmaceutike.</h1>
+        <p>Verifikoni origjinën dhe integritetin e ilaçeve përmes Trust Asset Record (TAR), SHA-256 dhe evidencës së pandryshueshme on-chain.</p>
+      <form id="quickVerifyForm" class="quick-form">
+        <input type="text" id="quickCode" placeholder="Kodi i serisë (p.sh. BATCH-2026-001)" required>
+        <button type="submit" class="btn btn-primary">Verifiko</button>
+      </form>
+      </div>
+    </section>
+    <section class="feature-grid">
+      <article class="card feature-card">
+        <div class="feature-icon">01</div>
+        <h3>Gjurmim i plotë i zinxhirit</h3>
+        <p class="muted">Regjistrim i serive, kalimeve dhe përgjegjësive në çdo etapë të shpërndarjes.</p>
+      </article>
+      <article class="card feature-card">
+        <div class="feature-icon">02</div>
+        <h3>Verifikim i menjëhershëm</h3>
+        <p class="muted">Konfirmoni autenticitetin dhe zbuloni çdo ndryshim të të dhënave në sekonda.</p>
+      </article>
+    </section>
+  </div>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a href="index.html" class="footer-brand"><img src="assets/PharmGuardLogo.jpeg" alt=""><span>PharmGuard</span></a>
+      <p>Verifikim i sigurt i zinxhirit farmaceutik.</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="verify.html">Verifikimi</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="analytics.html">Analitika</a>
+      </nav>
+    </div>
+  </footer>
+  <script>
+    document.getElementById('quickVerifyForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = document.getElementById('quickCode').value.trim();
+      if (code) window.location.href = `verify.html?code=${encodeURIComponent(code)}`;
+    });
+  </script>
+</body>
+</html>

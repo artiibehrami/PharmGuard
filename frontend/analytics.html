@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analitika & Monitorimi — PharmGuard</title>
+  <link rel="icon" type="image/jpeg" href="assets/PharmGuardLogo.jpeg">
+  <link rel="shortcut icon" type="image/jpeg" href="assets/PharmGuardLogo.jpeg">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.4rem;
+      box-shadow: var(--shadow-sm);
+      border-top: 4px solid var(--primary);
+    }
+    .stat-card.danger { border-top-color: var(--danger); }
+    .stat-card.warning { border-top-color: var(--warning); }
+    .stat-card.success { border-top-color: var(--success); }
+    .stat-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    .stat-value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.15;
+    }
+    .stat-sub {
+      font-size: 0.82rem;
+      color: var(--text-soft);
+      margin-top: 0.35rem;
+    }
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.35rem;
+    }
+    .bar-row {
+      margin-bottom: 0.9rem;
+    }
+    .bar-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 0.3rem;
+    }
+    .bar-track {
+      width: 100%;
+      height: 10px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.4s ease;
+    }
+    @media (max-width: 768px) {
+      .split-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="index.html" class="logo"><img class="logo-mark" src="assets/PharmGuardLogo.jpeg" alt="PharmGuard"><span>PharmGuard</span></a>
+    <div class="nav-links">
+      <a href="index.html">Ballina</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="verify.html">Verifiko Ilaçin</a>
+      <a href="analytics.html" aria-current="page" style="color:var(--primary);background:var(--primary-soft);">Analitika</a>
+      <a href="login.html" class="btn btn-primary btn-sm">Hyr në Sistem</a>
+    </div>
+  </nav>
+
+  <div class="container">
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
+      <div>
+        <h2 style="margin-bottom:0.25rem;">📊 Qendra e Monitorimit & Sigurisë</h2>
+        <p class="muted" style="margin:0;">Pasqyrë në kohë reale e serive të barnave, skanimeve QR dhe alarmeve Anti-Tamper.</p>
+      </div>
+      <button id="refreshBtn" class="btn btn-primary" type="button">↻ Rifresko të dhënat</button>
+    </div>
+
+    <div id="errorBox" style="display:none;"></div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Seri të Regjistruara</div>
+        <div class="stat-value" id="totalBatches">0</div>
+        <div class="stat-sub">Regjistruar në zinxhirin PharmGuard</div>
+      </div>
+      <div class="stat-card success">
+        <div class="stat-label">Skanime Autentike</div>
+        <div class="stat-value" id="verifiedScans">0</div>
+        <div class="stat-sub">Verifikime me gjendje VERIFIED</div>
+      </div>
+      <div class="stat-card danger">
+        <div class="stat-label">Alarme Manipulimi</div>
+        <div class="stat-value" id="tamperedCount">0</div>
+        <div class="stat-sub">Tentativa të kapura nga SHA-256</div>
+      </div>
+      <div class="stat-card warning">
+        <div class="stat-label">Të Tërhequra / Të Panjohura</div>
+        <div class="stat-value" id="recalledOrUnknown">0</div>
+        <div class="stat-sub">RECALLED ose kode falsifikate</div>
+      </div>
+    </div>
+
+    <div class="split-grid">
+      <div class="card">
+        <h3>📈 Shpërndarja e Skanimeve sipas Rezultatit</h3>
+        <div id="barsContainer">
+          <p class="muted">Duke ngarkuar statistikat...</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🚨 Seritë me Status Kritik</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Kodi</th>
+                <th>Ilaçi</th>
+                <th>Statusi</th>
+                <th>Verifiko</th>
+              </tr>
+            </thead>
+            <tbody id="alertsTable">
+              <tr><td colspan="4" class="muted">Duke ngarkuar...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🕒 Regjistri i Skanimeve të Fundit (Scan Logs)</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Koha</th>
+              <th>Kodi i Skanuar</th>
+              <th>Rezultati</th>
+              <th>Detaje</th>
+            </tr>
+          </thead>
+          <tbody id="logsTable">
+            <tr><td colspan="4" class="muted">Duke ngarkuar...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <a href="index.html" class="footer-brand"><img src="assets/PharmGuardLogo.jpeg" alt=""><span>PharmGuard</span></a>
+      <p>Verifikim i sigurt i zinxhirit farmaceutik.</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="verify.html">Verifikimi</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="analytics.html">Analitika</a>
+      </nav>
+    </div>
+  </footer>
+  <script>
+    async function loadAnalytics() {
+      const errorBox = document.getElementById('errorBox');
+      errorBox.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/stats');
+        if (!res.ok) {
+          throw new Error(`Serveri ktheu statusin ${res.status}`);
+        }
+        const data = await res.json();
+
+        const batches = Array.isArray(data.batches) ? data.batches : [];
+        const logs = Array.isArray(data.recentLogs) ? data.recentLogs : [];
+        const counts = data.scanCounts || { VERIFIED: 0, TAMPERED: 0, RECALLED: 0, NOT_FOUND: 0 };
+
+        const verified = Number(counts.VERIFIED || 0);
+        const tampered = Number(counts.TAMPERED || 0);
+        const recalled = Number(counts.RECALLED || 0);
+        const notFound = Number(counts.NOT_FOUND || 0);
+
+        document.getElementById('totalBatches').textContent = batches.length;
+        document.getElementById('verifiedScans').textContent = verified;
+        document.getElementById('tamperedCount').textContent = tampered;
+        document.getElementById('recalledOrUnknown').textContent = recalled + notFound;
+
+        const totalScans = Math.max(verified + tampered + recalled + notFound, 1);
+        const barItems = [
+          { label: 'VERIFIED (Autentike)', value: verified, color: '#10b981' },
+          { label: 'TAMPERED (Manipuluar)', value: tampered, color: '#ef4444' },
+          { label: 'RECALLED (Të tërhequra)', value: recalled, color: '#f59e0b' },
+          { label: 'NOT_FOUND (Falsifikata)', value: notFound, color: '#64748b' }
+        ];
+
+        document.getElementById('barsContainer').innerHTML = barItems.map(item => {
+          const pct = Math.round((item.value / totalScans) * 100);
+          return `
+            <div class="bar-row">
+              <div class="bar-header">
+                <span>${item.label}</span>
+                <span>${item.value} (${pct}%)</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:${pct}%;background:${item.color};"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const criticalBatches = batches.filter(b => b.current_status === 'RECALLED' || b.current_status === 'TAMPERED');
+        const alertsBody = document.getElementById('alertsTable');
+        if (criticalBatches.length === 0) {
+          alertsBody.innerHTML = '<tr><td colspan="4" class="muted">Asnjë seri me status RECALLED ose TAMPERED për momentin.</td></tr>';
+        } else {
+          alertsBody.innerHTML = criticalBatches.map(b => `
+            <tr>
+              <td><code class="hash" style="margin:0;">${b.batch_code}</code></td>
+              <td>${b.drug_name}</td>
+              <td><span class="badge badge-${b.current_status}">${b.current_status}</span></td>
+              <td><a class="btn btn-primary" style="padding:0.35rem 0.7rem;font-size:0.8rem;" href="verify.html?code=${encodeURIComponent(b.batch_code)}">Shiko</a></td>
+            </tr>
+          `).join('');
+        }
+
+        const logsBody = document.getElementById('logsTable');
+        if (logs.length === 0) {
+          logsBody.innerHTML = '<tr><td colspan="4" class="muted">Ende nuk ka skanime të regjistruara në scan_logs.</td></tr>';
+        } else {
+          logsBody.innerHTML = logs.map(log => {
+            const status = log.result || log.verification_status || log.status || 'VERIFIED';
+            const code = log.batch_code || log.scanned_code || '-';
+            const time = log.created_at || log.scanned_at;
+            return `
+              <tr>
+                <td>${time ? new Date(time).toLocaleString() : '-'}</td>
+                <td><code class="hash" style="margin:0;">${code}</code></td>
+                <td><span class="badge badge-${status}">${status}</span></td>
+                <td><a href="verify.html?code=${encodeURIComponent(code)}" style="color:var(--primary);font-weight:600;text-decoration:none;">Hap verifikimin →</a></td>
+              </tr>
+            `;
+          }).join('');
+        }
+      } catch (err) {
+        errorBox.style.display = 'block';
+        errorBox.innerHTML = `
+          <div class="status-banner status-TAMPERED">
+            <h3>⚠️ Nuk u arrit të lexohen statistikat</h3>
+            <p>${err.message}. Sigurohu që endpoint-i <code>/api/stats</code> është i aktivizuar në server.</p>
+          </div>
+        `;
+      }
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', loadAnalytics);
+    loadAnalytics();
+  </script>
+</body>
+</html>
