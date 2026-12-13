@@ -1,4 +1,3 @@
-
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
@@ -10,9 +9,27 @@ function normalizeDateOnly(value) {
     const match = value.match(/^(\d{4}-\d{2}-\d{2})/);
     if (match) return match[1];
   }
-  const d = new Date(value);
+  const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return String(value);
-  return d.toISOString().slice(0, 10);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function normalizeHash(value) {
+  if (!value) return '';
+  return String(value).replace(/^0x/i, '').trim().toUpperCase();
+}
+
+function safeParseJson(value) {
+  if (!value) return null;
+  if (typeof value === 'object') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
 }
 
 router.get('/:code', async (req, res) => {
@@ -39,16 +56,10 @@ router.get('/:code', async (req, res) => {
     const latestEvent = safeEvents.length > 0 ? safeEvents[safeEvents.length - 1] : null;
     const dbExpiry = normalizeDateOnly(batch.expiry_date);
 
-    const liveStatePayload = {
-      batchCode: batch.batch_code,
-      drugName: batch.drug_name,
-      manufacturerName: batch.manufacturer_name,
-      expiryDate: dbExpiry,
-      status: batch.current_status,
-      version: Number(batch.current_version)
-    };
-
-    const { checksum: liveDbChecksum } = computeCanonicalHash(liveStatePayload);
+    const parsedLatestPayload = latestEvent ? safeParseJson(latestEvent.payload_json) : null;
+    const eventChecksum = parsedLatestPayload
+      ? computeCanonicalHash(parsedLatestPayload).checksum
+      : '';
 
     let onChainTar = null;
     if (batch.tar_id && !String(batch.tar_id).startsWith('TAR-LOCAL-')) {
@@ -59,14 +70,34 @@ router.get('/:code', async (req, res) => {
       }
     }
 
-    const storedHash = latestEvent && latestEvent.sha256_hash ? String(latestEvent.sha256_hash).toUpperCase() : '';
-    const chainHash = onChainTar && onChainTar.checksum ? String(onChainTar.checksum).toUpperCase() : null;
+    const storedHash = normalizeHash(latestEvent && latestEvent.sha256_hash);
+    const chainHash = onChainTar && onChainTar.checksum ? normalizeHash(onChainTar.checksum) : null;
 
     const isDbTampered =
       !latestEvent ||
-      Number(batch.current_version) !== Number(latestEvent.version_number) ||
-      liveDbChecksum !== storedHash ||
-      (chainHash && chainHash !== liveDbChecksum);
+      !parsedLatestPayload ||
+      normalizeHash(eventChecksum) !== storedHash ||
+      String(batch.batch_code) !== String(parsedLatestPayload.batchCode ?? '') ||
+      String(batch.drug_name) !== String(parsedLatestPayload.drugName ?? '') ||
+      String(batch.manufacturer_name) !== String(parsedLatestPayload.manufacturer ?? '') ||
+      dbExpiry !== normalizeDateOnly(parsedLatestPayload.expiryDate) ||
+      String(batch.current_status) !== String(parsedLatestPayload.status ?? '') ||
+      Number(batch.current_version) !== Number(latestEvent.version_number);
+
+    const checks = {
+      hasEvent: !!latestEvent,
+      hasPayload: !!parsedLatestPayload,
+      hash: normalizeHash(eventChecksum) === storedHash,
+      code: String(batch.batch_code) === String(parsedLatestPayload?.batchCode ?? ''),
+      drug: String(batch.drug_name) === String(parsedLatestPayload?.drugName ?? ''),
+      manufacturer: String(batch.manufacturer_name) === String(parsedLatestPayload?.manufacturer ?? ''),
+      expiry: dbExpiry === normalizeDateOnly(parsedLatestPayload?.expiryDate),
+      status: String(batch.current_status) === String(parsedLatestPayload?.status ?? ''),
+      version: Number(batch.current_version) === Number(latestEvent?.version_number)
+    };
+    console.log('VERIFY DEBUG', code, checks);
+    console.log('recomputed:', normalizeHash(eventChecksum), 'stored:', storedHash);
+    console.log('payload:', parsedLatestPayload);
 
     let verificationStatus = 'VERIFIED';
     let message = 'Dokumenti dhe zinxhiri i furnizimit përputhen 100% me regjistrin në Blockchain.';
@@ -97,7 +128,7 @@ router.get('/:code', async (req, res) => {
         current_status: batch.current_status,
         qr_data: batch.qr_data
       },
-      onChainChecksum: chainHash || storedHash,
+      onChainChecksum: chainHash ? `0x${chainHash}` : (storedHash ? `0x${storedHash}` : eventChecksum),
       history: safeEvents
     });
   } catch (err) {
